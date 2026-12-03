@@ -72,4 +72,41 @@ class TableGuesserTest extends KernelTestCase
             'completely empty' => ['[]'],
         ];
     }
+
+    /**
+     * @dataProvider providePositiveNumberTableValues
+     */
+    public function testPositiveNumberConstraints(string $constraint, string $tableValue, int $violationCount): void
+    {
+        self::bootKernel();
+        $container = self::getContainer();
+
+        $guesser = $container->get('flagbit_table_attribute.validator.constraint_guesser.table');
+        $validator = $container->get('validator');
+
+        // The column editor stores selected constraints with an empty option set
+        $option = $this->createMock(AttributeOption::class);
+        $option->method('getConstraints')->willReturn([$constraint => []]);
+        $option->method('getCode')->willReturn('foo');
+
+        $attribute = $this->createMock(AttributeInterface::class);
+        $attribute->method('getType')->willReturn('flagbit_catalog_table');
+        $attribute->method('getOptions')->willReturn(new ArrayCollection([$option]));
+
+        $violations = $validator->validate($tableValue, $guesser->guessConstraints($attribute));
+
+        self::assertCount($violationCount, $violations);
+    }
+
+    public function providePositiveNumberTableValues(): array
+    {
+        return [
+            'positive or zero accepts zero' => ['PositiveOrZero', '[{"foo": 0}, {"foo": 2.5}]', 0],
+            'positive or zero accepts empty cells' => ['PositiveOrZero', '[{"foo": null}, {}]', 0],
+            'positive or zero rejects negatives' => ['PositiveOrZero', '[{"foo": -1}, {"foo": 3}, {"foo": -0.5}]', 2],
+            'positive accepts positives' => ['Positive', '[{"foo": 1}, {"foo": 0.1}]', 0],
+            'positive accepts empty cells' => ['Positive', '[{"foo": null}]', 0],
+            'positive rejects zero and negatives' => ['Positive', '[{"foo": 0}, {"foo": -4}]', 2],
+        ];
+    }
 }
